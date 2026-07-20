@@ -1,0 +1,8 @@
+uploads = []
+generated = []
+
+[[outputs]]
+id = "3LMbLa_CkaAWil0WT7vNY"
+uri = "file://sweety-project.zip"
+type = "unspecified"
+title = "Sweety Smart AI Assistant — Full Project"
