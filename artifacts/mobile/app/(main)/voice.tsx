@@ -1,5 +1,6 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useRef, useState } from 'react';
 import {
+  KeyboardAvoidingView,
   Platform,
   Pressable,
   StyleSheet,
@@ -7,7 +8,6 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -19,12 +19,19 @@ import VoiceOrb from '@/components/VoiceOrb';
 import { useVoice } from '@/hooks/useVoice';
 
 const STATE_LABEL: Record<string, string> = {
-  idle: 'SWEETY IS SLEEPING',
+  idle: 'READY FOR YOU',
   listening: 'LISTENING...',
-  processing: 'PROCESSING...',
+  processing: 'THINKING...',
   speaking: 'RESPONDING...',
   wakeword: 'WAKE WORD DETECTED',
 };
+
+const quickActions = [
+  { icon: 'globe-outline', label: 'Browser' },
+  { icon: 'document-text-outline', label: 'Files' },
+  { icon: 'code-slash-outline', label: 'Build' },
+  { icon: 'logo-github', label: 'GitHub' },
+];
 
 export default function VoiceScreen() {
   const colors = useColors();
@@ -39,24 +46,19 @@ export default function VoiceScreen() {
 
   const topPad = Platform.OS === 'web' ? 67 : insets.top;
   const botPad = Platform.OS === 'web' ? 34 : insets.bottom;
-
-  // Last assistant message for preview
+  const currentOrbState = isRecording ? 'listening' : orbState;
   const lastMessage = messages.length > 0 ? messages[messages.length - 1] : null;
   const previewText =
     isStreaming && streamingContent
       ? streamingContent
       : lastMessage?.role === 'assistant'
-      ? lastMessage.content
-      : null;
+        ? lastMessage.content
+        : null;
 
   const handleOrbPress = async () => {
     if (isStreaming) return;
-
     if (isRecording) {
-      // Stop recording
-      if (Platform.OS !== 'web') {
-        Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
-      }
+      if (Platform.OS !== 'web') Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
       const uri = await stopRecording();
       if (uri) {
         setOrbState('processing');
@@ -68,29 +70,25 @@ export default function VoiceScreen() {
             settings.aiProvider,
             getAPIKey(settings.aiProvider),
             settings.language,
-            settings.ollamaBaseUrl
+            settings.ollamaBaseUrl,
           );
         } else {
-          // No transcript — show text input as fallback
           setShowInput(true);
           setOrbState('idle');
           setTimeout(() => inputRef.current?.focus(), 100);
         }
       }
+      return;
+    }
+
+    if (Platform.OS !== 'web') Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+    if (Platform.OS === 'web') {
+      setShowInput(true);
+      setOrbState('listening');
+      setTimeout(() => inputRef.current?.focus(), 100);
     } else {
-      // Start recording
-      if (Platform.OS !== 'web') {
-        Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
-      }
-      if (Platform.OS === 'web') {
-        // Web doesn't support recording — show text input
-        setShowInput(true);
-        setOrbState('listening');
-        setTimeout(() => inputRef.current?.focus(), 100);
-      } else {
-        setOrbState('listening');
-        await startRecording();
-      }
+      setOrbState('listening');
+      await startRecording();
     }
   };
 
@@ -100,149 +98,138 @@ export default function VoiceScreen() {
     setTextInput('');
     setShowInput(false);
     setOrbState('processing');
-    if (Platform.OS !== 'web') {
-      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
-    }
+    if (Platform.OS !== 'web') Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
     await sendMessage(
       text,
       settings.aiProvider,
       getAPIKey(settings.aiProvider),
       settings.language,
-      settings.ollamaBaseUrl
+      settings.ollamaBaseUrl,
     );
   };
 
   const toggleInput = () => {
-    setShowInput((v) => !v);
-    if (!showInput) {
-      setTimeout(() => inputRef.current?.focus(), 100);
-    }
+    setShowInput((value) => !value);
+    if (!showInput) setTimeout(() => inputRef.current?.focus(), 100);
   };
-
-  const currentOrbState = isRecording ? 'listening' : orbState;
 
   return (
     <KeyboardAvoidingView
-      style={{ flex: 1 }}
-      behavior="padding"
-      keyboardVerticalOffset={0}
+      style={styles.flex}
+      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
     >
       <LinearGradient
-        colors={[colors.background, '#040810', colors.background]}
+        colors={[colors.background, '#06101A', colors.background]}
         style={[styles.container, { paddingTop: topPad }]}
-        locations={[0, 0.5, 1]}
       >
-        {/* Header */}
         <View style={styles.header}>
           <View>
-            <Text style={[styles.sweetyLabel, { color: colors.primary }]}>SWEETY</Text>
-            <Text style={[styles.providerLabel, { color: colors.mutedForeground }]}>
-              {settings.aiProvider.toUpperCase()} · {settings.language.toUpperCase()}
-            </Text>
+            <View style={styles.brandRow}>
+              <View style={[styles.liveDot, { backgroundColor: colors.success }]} />
+              <Text style={[styles.brand, { color: colors.primary }]}>SWEETY</Text>
+            </View>
+            <Text style={[styles.subtitle, { color: colors.mutedForeground }]}>PERSONAL AI OPERATING SYSTEM</Text>
           </View>
-          <Pressable
-            onPress={toggleInput}
-            style={({ pressed }) => [
-              styles.keyboardBtn,
-              { backgroundColor: colors.card, borderColor: colors.border, opacity: pressed ? 0.7 : 1 },
-            ]}
-          >
-            <Ionicons
-              name={showInput ? 'mic-outline' : 'keypad-outline'}
-              size={20}
-              color={colors.mutedForeground}
-            />
-          </Pressable>
+          <View style={[styles.coreBadge, { borderColor: `${colors.primary}45`, backgroundColor: `${colors.primary}10` }]}>
+            <Ionicons name="sparkles" size={14} color={colors.primary} />
+            <Text style={[styles.coreBadgeText, { color: colors.primary }]}>CORE ONLINE</Text>
+          </View>
         </View>
 
-        {/* Main orb area */}
+        <View style={styles.systemStrip}>
+          {[
+            ['phone-portrait-outline', 'PHONE', 'CONNECTED'],
+            ['desktop-outline', 'WINDOWS', 'READY'],
+            ['wifi-outline', 'NETWORK', 'ONLINE'],
+          ].map(([icon, label, value]) => (
+            <View key={label} style={[styles.systemItem, { borderColor: colors.border, backgroundColor: `${colors.card}B8` }]}>
+              <Ionicons name={icon as any} size={15} color={colors.primary} />
+              <View>
+                <Text style={[styles.systemLabel, { color: colors.mutedForeground }]}>{label}</Text>
+                <Text style={[styles.systemValue, { color: colors.foreground }]}>{value}</Text>
+              </View>
+            </View>
+          ))}
+        </View>
+
         <Pressable
-          style={styles.orbArea}
+          style={styles.coreArea}
           onPress={handleOrbPress}
           disabled={isStreaming && !isRecording}
         >
-          <VoiceOrb state={currentOrbState} size={110} />
-
-          {/* Status label */}
-          <Text style={[styles.stateLabel, { color: colors.primary }]}>
-            {STATE_LABEL[currentOrbState] ?? STATE_LABEL.idle}
-          </Text>
-
-          {!isRecording && !isStreaming && (
-            <Text style={[styles.tapHint, { color: colors.mutedForeground }]}>
-              Tap to speak
-            </Text>
-          )}
+          <View style={[styles.orbHalo, { borderColor: `${colors.primary}22` }]}>
+            <View style={[styles.orbHaloInner, { borderColor: `${colors.primary}35` }]}>
+              <VoiceOrb state={currentOrbState} size={118} />
+            </View>
+          </View>
+          <Text style={[styles.state, { color: colors.primary }]}>{STATE_LABEL[currentOrbState] ?? STATE_LABEL.idle}</Text>
+          <Text style={[styles.commandHint, { color: colors.mutedForeground }]}>Say “Sweety” or tap the core</Text>
         </Pressable>
 
-        {/* Response preview */}
-        {previewText && (
-          <View
-            style={[
-              styles.previewCard,
-              { backgroundColor: colors.card, borderColor: colors.border },
-            ]}
-          >
-            <Text
-              style={[styles.previewText, { color: colors.foreground }]}
-              numberOfLines={4}
-            >
-              {previewText}
-            </Text>
-            {isStreaming && (
-              <View style={styles.streamingDots}>
-                <View style={[styles.dot, { backgroundColor: colors.primary }]} />
-                <View style={[styles.dot, { backgroundColor: colors.primary, opacity: 0.6 }]} />
-                <View style={[styles.dot, { backgroundColor: colors.primary, opacity: 0.3 }]} />
-              </View>
-            )}
+        <View style={[styles.commandCard, { borderColor: colors.border, backgroundColor: `${colors.card}E8` }]}>
+          <View style={styles.commandHeader}>
+            <View style={styles.commandTitleRow}>
+              <Ionicons name="flash-outline" size={15} color={colors.primary} />
+              <Text style={[styles.commandTitle, { color: colors.foreground }]}>COMMAND CENTER</Text>
+            </View>
+            <Text style={[styles.commandMeta, { color: colors.mutedForeground }]}>{settings.aiProvider.toUpperCase()}</Text>
           </View>
-        )}
+          <Text style={[styles.commandText, { color: colors.mutedForeground }]}>
+            {previewText || 'Ready to plan, execute, verify and report your next task.'}
+          </Text>
+          {isStreaming && <View style={[styles.progress, { backgroundColor: colors.primary }]} />}
+        </View>
 
-        {/* Text input area */}
+        <View style={styles.sectionRow}>
+          <Text style={[styles.sectionTitle, { color: colors.foreground }]}>QUICK ACTIONS</Text>
+          <Text style={[styles.sectionMeta, { color: colors.mutedForeground }]}>AGENT MESH</Text>
+        </View>
+        <View style={styles.quickGrid}>
+          {quickActions.map((action) => (
+            <Pressable
+              key={action.label}
+              onPress={() => {
+                setTextInput(`Open ${action.label}`);
+                setShowInput(true);
+                setTimeout(() => inputRef.current?.focus(), 100);
+              }}
+              style={({ pressed }) => [
+                styles.quickAction,
+                { borderColor: colors.border, backgroundColor: `${colors.card}B8`, opacity: pressed ? 0.72 : 1 },
+              ]}
+            >
+              <Ionicons name={action.icon as any} size={18} color={colors.primary} />
+              <Text style={[styles.quickText, { color: colors.foreground }]}>{action.label}</Text>
+            </Pressable>
+          ))}
+        </View>
+
         {showInput && (
-          <View
-            style={[
-              styles.inputRow,
-              {
-                backgroundColor: colors.card,
-                borderColor: colors.border,
-                marginBottom: Platform.OS === 'web' ? 34 : botPad + 8,
-              },
-            ]}
-          >
+          <View style={[styles.inputRow, { borderColor: colors.border, backgroundColor: colors.card, marginBottom: botPad + 8 }]}>
             <TextInput
               ref={inputRef}
               value={textInput}
               onChangeText={setTextInput}
-              placeholder="Type a command or question..."
+              placeholder="Tell Sweety what to do..."
               placeholderTextColor={colors.mutedForeground}
-              style={[styles.textInput, { color: colors.foreground }]}
+              style={[styles.input, { color: colors.foreground }]}
               multiline
-              onSubmitEditing={handleSendText}
-              returnKeyType="send"
             />
             <Pressable
               onPress={handleSendText}
               disabled={!textInput.trim() || isStreaming}
-              style={({ pressed }) => [
-                styles.sendBtn,
-                {
-                  backgroundColor:
-                    textInput.trim() && !isStreaming
-                      ? colors.primary
-                      : colors.muted,
-                  opacity: pressed ? 0.8 : 1,
-                },
-              ]}
+              style={[styles.send, { backgroundColor: textInput.trim() && !isStreaming ? colors.primary : colors.muted }]}
             >
-              <Ionicons
-                name="arrow-up"
-                size={20}
-                color={textInput.trim() && !isStreaming ? colors.primaryForeground : colors.mutedForeground}
-              />
+              <Ionicons name="arrow-up" size={19} color={textInput.trim() && !isStreaming ? colors.primaryForeground : colors.mutedForeground} />
             </Pressable>
           </View>
+        )}
+
+        {!showInput && (
+          <Pressable onPress={toggleInput} style={[styles.textMode, { borderColor: colors.border }]}>
+            <Ionicons name="chatbubble-ellipses-outline" size={15} color={colors.mutedForeground} />
+            <Text style={[styles.textModeLabel, { color: colors.mutedForeground }]}>Type a command instead</Text>
+          </Pressable>
         )}
       </LinearGradient>
     </KeyboardAvoidingView>
@@ -250,97 +237,40 @@ export default function VoiceScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    paddingHorizontal: 20,
-  },
-  header: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingTop: 16,
-    paddingBottom: 8,
-  },
-  sweetyLabel: {
-    fontSize: 13,
-    fontFamily: 'Inter_700Bold',
-    letterSpacing: 5,
-  },
-  providerLabel: {
-    fontSize: 11,
-    fontFamily: 'Inter_400Regular',
-    letterSpacing: 1.5,
-    marginTop: 2,
-  },
-  keyboardBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: 12,
-    borderWidth: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  orbArea: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 24,
-  },
-  stateLabel: {
-    fontSize: 12,
-    fontFamily: 'Inter_700Bold',
-    letterSpacing: 3,
-    textAlign: 'center',
-  },
-  tapHint: {
-    fontSize: 13,
-    fontFamily: 'Inter_400Regular',
-    letterSpacing: 0.5,
-  },
-  previewCard: {
-    borderRadius: 16,
-    borderWidth: 1,
-    padding: 16,
-    marginBottom: 12,
-    gap: 8,
-  },
-  previewText: {
-    fontSize: 15,
-    fontFamily: 'Inter_400Regular',
-    lineHeight: 23,
-  },
-  streamingDots: {
-    flexDirection: 'row',
-    gap: 4,
-    alignItems: 'center',
-  },
-  dot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-  },
-  inputRow: {
-    flexDirection: 'row',
-    alignItems: 'flex-end',
-    gap: 10,
-    borderRadius: 16,
-    borderWidth: 1,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-    marginHorizontal: 0,
-  },
-  textInput: {
-    flex: 1,
-    fontSize: 15,
-    fontFamily: 'Inter_400Regular',
-    maxHeight: 100,
-    lineHeight: 22,
-  },
-  sendBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: 10,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
+  flex: { flex: 1 },
+  container: { flex: 1, paddingHorizontal: 18 },
+  header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingTop: 12, paddingBottom: 12 },
+  brandRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  liveDot: { width: 7, height: 7, borderRadius: 4 },
+  brand: { fontSize: 17, fontFamily: 'Inter_700Bold', letterSpacing: 5 },
+  subtitle: { fontSize: 8, fontFamily: 'Inter_500Medium', letterSpacing: 1.5, marginTop: 3 },
+  coreBadge: { flexDirection: 'row', alignItems: 'center', gap: 5, borderWidth: 1, borderRadius: 16, paddingHorizontal: 9, paddingVertical: 7 },
+  coreBadgeText: { fontSize: 8, fontFamily: 'Inter_700Bold', letterSpacing: 0.8 },
+  systemStrip: { flexDirection: 'row', gap: 7, marginBottom: 4 },
+  systemItem: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 7, borderWidth: 1, borderRadius: 12, paddingHorizontal: 8, paddingVertical: 8 },
+  systemLabel: { fontSize: 7, fontFamily: 'Inter_600SemiBold', letterSpacing: 0.6 },
+  systemValue: { fontSize: 8, fontFamily: 'Inter_700Bold', marginTop: 1 },
+  coreArea: { flex: 1, minHeight: 250, alignItems: 'center', justifyContent: 'center' },
+  orbHalo: { width: 218, height: 218, borderRadius: 109, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
+  orbHaloInner: { width: 178, height: 178, borderRadius: 89, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
+  state: { marginTop: 16, fontSize: 11, fontFamily: 'Inter_700Bold', letterSpacing: 2.5 },
+  commandHint: { marginTop: 6, fontSize: 11, fontFamily: 'Inter_400Regular' },
+  commandCard: { borderWidth: 1, borderRadius: 16, padding: 13, marginBottom: 12 },
+  commandHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  commandTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  commandTitle: { fontSize: 9, fontFamily: 'Inter_700Bold', letterSpacing: 1.1 },
+  commandMeta: { fontSize: 8, fontFamily: 'Inter_600SemiBold', letterSpacing: 0.8 },
+  commandText: { fontSize: 12, lineHeight: 18, fontFamily: 'Inter_400Regular', marginTop: 7 },
+  progress: { height: 2, borderRadius: 1, marginTop: 9, width: '42%' },
+  sectionRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 7 },
+  sectionTitle: { fontSize: 9, fontFamily: 'Inter_700Bold', letterSpacing: 1.2 },
+  sectionMeta: { fontSize: 8, fontFamily: 'Inter_500Medium', letterSpacing: 0.7 },
+  quickGrid: { flexDirection: 'row', gap: 7 },
+  quickAction: { flex: 1, minHeight: 52, borderWidth: 1, borderRadius: 13, alignItems: 'center', justifyContent: 'center', gap: 4 },
+  quickText: { fontSize: 9, fontFamily: 'Inter_600SemiBold' },
+  textMode: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, borderWidth: 1, borderRadius: 12, paddingVertical: 9, marginTop: 8, marginBottom: 8 },
+  textModeLabel: { fontSize: 10, fontFamily: 'Inter_500Medium' },
+  inputRow: { flexDirection: 'row', alignItems: 'flex-end', gap: 8, borderWidth: 1, borderRadius: 15, padding: 9, marginTop: 8 },
+  input: { flex: 1, fontSize: 14, fontFamily: 'Inter_400Regular', minHeight: 38, maxHeight: 90, paddingHorizontal: 4 },
+  send: { width: 38, height: 38, borderRadius: 11, alignItems: 'center', justifyContent: 'center' },
 });
