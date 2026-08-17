@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import "./sweety-login.css";
 
 type Mode = "signin" | "signup";
@@ -28,7 +28,7 @@ export default function App() {
     window.setTimeout(() => setMessage(""), 2400);
   };
 
-  const submit = (event: React.FormEvent<HTMLFormElement>) => {
+  const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
     const email = String(form.get("email") || "");
@@ -44,7 +44,6 @@ export default function App() {
     <main className={`sweety-login ${dark ? "dark" : "light"}`}>
       <img className="scene-image" src={hero} alt="" style={{ transform: `scale(1.025) translate(${tilt.bgX}px, ${tilt.bgY}px)` }} />
       <div className="scene-shade" />
-
       <header className="top-hud">
         <div className="brand">SWEETY AI OS</div>
         <div className="hud-actions">
@@ -58,7 +57,6 @@ export default function App() {
         <div className="login-logo">S</div>
         <h1>SWEETY AI SYSTEM</h1>
         <p className="subtitle">YOUR PERSONAL AI ASSISTANT &amp; COMMAND CENTER</p>
-
         <div className="tabs">
           <button className={mode === "signin" ? "active" : ""} onClick={() => setMode("signin")}>Sign In</button>
           <button className={mode === "signup" ? "active" : ""} onClick={() => setMode("signup")}>Create Account</button>
@@ -92,7 +90,6 @@ export default function App() {
           <div className="capability" key={title}><span className="cap-icon">{icon}</span><div><b>{title}</b><small>{desc}</small></div></div>
         ))}
       </aside>
-
       <div className="welcome">Hi Boss! 👋<br /><span>I'm Sweety, your personal<br />AI assistant.</span><br /><em>Let's build something amazing together!</em></div>
       <div className="footer">© 2024 Sweety AI OS. All rights reserved.</div>
       {message && <div className="toast">{message}</div>}
